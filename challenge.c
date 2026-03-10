@@ -1,0 +1,24 @@
+#include <stdio.h>
+#include <stdint.h>
+
+int main(void)
+{
+    // Encoded flag bytes
+    uint8_t encoded_flag[31] = {
+        0x11, 0x11, 0x01, 0x16, 0x04, 0x39, 0x0A, 0x73,
+        0x26, 0x26, 0x71, 0x2C, 0x73, 0x2C, 0x77, 0x73,
+        0x26, 0x71, 0x71, 0x1A, 0x71, 0x77, 0x73, 0x71,
+        0x71, 0x3F, 0x00
+    };
+
+    uint8_t xor_key = 0xFF;
+    int flag_length = 27;
+
+    // Decode the flag using XOR
+    for (int i = 0; i < flag_length - 1; i++) {
+        encoded_flag[i] ^= xor_key;
+    }
+    printf("Key might mislead\n");
+
+    return 0;
+}
