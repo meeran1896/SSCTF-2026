@@ -1,5 +1,5 @@
 #Author: Mohamed Meeran
-import sqlite3, hashlib, datetime, os, time, random,base64,re
+import sqlite3, hashlib, datetime, os, time, random,base64,re,uuid,subprocess,string
 from flask import Flask, request, session, g, redirect, send_from_directory, render_template_string, url_for, abort, render_template, flash, make_response,jsonify
 
 DATABASE = 'SSCTF.db'
@@ -10,9 +10,26 @@ date = str(now.year) +'-'+ str(now.month) + '-' + str(now.day)
 app = Flask(__name__)
 app.config.from_object(__name__)
 app.secret_key = SECRET_KEY
+BASE_DIR = os.path.abspath("/home/ctf-user/server/downloads")
+UPLOAD_FOLDER = "static/uploads"
+ALLOWED_EXTENSIONS = {"txt"}
 
 def hash_data(data):
     return hashlib.md5(data.encode('ascii')).hexdigest()
+
+def generate_strong_password():
+    characters = string.ascii_lowercase
+    strong_password = ''.join(random.choice(characters) for i in range(12))
+    return strong_password
+
+HTML = """
+<h2>📂 Available Files</h2>
+<ul>
+{% for f in files %}
+  <li><a href="/download/{{ f }}">{{ f }}</a></li>
+{% endfor %}
+</ul>
+"""
 
 def connect_db():
     return sqlite3.connect(app.config['DATABASE'])
@@ -117,6 +134,42 @@ def login():
             return render_template('login.html', error='Email or password incorrect!')
     return render_template('login.html', error=error)
 
+if not os.path.exists(UPLOAD_FOLDER):
+    os.makedirs(UPLOAD_FOLDER)
+
+def allowed_file(filename):
+    return "." in filename and filename.rsplit(".",1)[1].lower() in ALLOWED_EXTENSIONS
+
+@app.route("/upload", methods=["GET","POST"])
+def upload():
+    role = session.get('role', 'guest')
+    if role != "admin":
+        return jsonify(error="Access denied. Admin login required."), 403
+    if request.method == "GET":
+        return render_template("upload.html")
+    if "file" not in request.files:
+        return "No file uploaded", 400
+    file = request.files["file"]
+    if file.filename == "":
+        return "No selected file", 400
+    if not allowed_file(file.filename):
+        return "Only .txt files allowed", 400
+    filename = str(uuid.uuid4()) + ".txt"
+    path = os.path.join(UPLOAD_FOLDER, filename)
+    file.save(path)
+    try:
+        process = subprocess.Popen(
+            ["./downloads/analyzer", path],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE
+        )
+        stdout, stderr = process.communicate()
+        output = stdout.decode("utf-8")
+    finally:
+        if os.path.exists(path):
+            os.remove(path)
+    return "<pre>{}</pre>".format(output)
+  
 @app.route('/admin')
 def users():
     cur = g.db.execute("select email,password from test_users")
@@ -126,9 +179,33 @@ def users():
   
 @app.route('/ankygzj')
 def hidden_passcode():
-    resp = make_response("Here is the passcode: 74b7057b")
+    resp = make_response("Here is the password for admin@meeran.com: {}".format(admin_password))
     return resp
-    
+
+@app.route("/dev")
+def dev():
+    role = session.get('role', 'guest')
+    if role != "admin":
+        return "403 Forbidden — only admin can acess this page", 403
+    try:
+        files = os.listdir(BASE_DIR)
+        files = [f for f in files if os.path.isfile(os.path.join(BASE_DIR, f))]
+    except:
+        files = []
+    return render_template_string(HTML, files=files)
+ 
+@app.route("/download/<path:filename>")
+def download_file(filename):
+    role = session.get('role', 'guest')
+    if role != "admin":
+        return "403 Forbidden — only admin can download files", 403
+    safe_path = os.path.abspath(os.path.join(BASE_DIR, filename))
+    if not safe_path.startswith(BASE_DIR):
+        abort(403)
+    if not os.path.isfile(safe_path):
+        abort(404)
+    return send_from_directory(BASE_DIR, filename, as_attachment=True)
+        
 def hopper_hash(s,rotation):
     res = s
     for _ in range(rotation):
@@ -139,7 +216,7 @@ def vuln_pass(s):
     result = ''
     for i in range(0, len(s), 4):
         block = s[i:i+4]
-        rotation = random.randint(50,100)
+        rotation = 50
         hashed = hopper_hash(block,rotation)
         result += hashed
     return result
@@ -174,13 +251,17 @@ if __name__ == '__main__':
               ('Email me for contributions. Gifts will be provided as token of appreciation', 'Meeran', '2026-02-14'))
     c.execute("INSERT INTO comments (feedback, author, date) VALUES (?, ?, ?)",
               ('Can some one help to comment something as I would like to check if it is working', 'Meeran', '2026-02-28'))
-    c.execute("INSERT INTO comments (feedback, author, date) VALUES (?, ?, ?)", ('Each 4-character chunk of the password takes a spin somewhere between 50 to 100 times', 'Meeran', '2026-03-02')) 
+    c.execute("INSERT INTO comments (feedback, author, date) VALUES (?, ?, ?)", ('We used 16-byte hashing algorithm for hashing the passwords', 'Meeran', '2026-03-02'))                   
+    c.execute("INSERT INTO comments (feedback, author, date) VALUES (?, ?, ?)", ('To make it secure each 4-character chunk of the password takes a spin for 50 times like this hash(hash(hash(hash(hash(Every4characterofthepassword)))))....', 'Meeran', '2026-03-02'))
+    c.execute("INSERT INTO comments (feedback, author, date) VALUES (?, ?, ?)", ('Do not worry admin password is secured in another better way', 'Meeran', '2026-03-02'))   
     c.execute("INSERT INTO comments (feedback, author, date) VALUES (?, ?, ?)",
               ('No more bug issues reported', 'Meeran', '2026-03-02'))
-
     c.execute("CREATE TABLE IF NOT EXISTS users (email TEXT, password TEXT, role TEXT)")
     guard_hash = hash_data("developerbug")
+    admin_password = generate_strong_password()
+    admin_hash = hash_data(admin_password)
     c.execute("INSERT INTO users (email, password, role) VALUES (?, ?, ?)", ('guard@meeran.com', guard_hash, 'guard'))
+    c.execute("INSERT INTO users (email, password, role) VALUES (?, ?, ?)", ('admin@meeran.com', admin_hash, 'admin'))
     c.execute("CREATE TABLE IF NOT EXISTS test_users (email TEXT, password TEXT)")
     vuln_hash = vuln_pass("developerbug")
     c.execute("INSERT INTO test_users (email, password) VALUES (?, ?)", ('guard@meeran.com', vuln_hash))
