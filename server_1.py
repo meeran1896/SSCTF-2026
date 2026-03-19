@@ -11,7 +11,7 @@ app = Flask(__name__)
 app.config.from_object(__name__)
 app.secret_key = SECRET_KEY
 BASE_DIR = os.path.abspath("/home/ctf-user/server/downloads")
-UPLOAD_FOLDER = "static/uploads"
+UPLOAD_FOLDER = "/home/ctf-user/server/static/uploads"
 ALLOWED_EXTENSIONS = {"txt"}
 
 def hash_data(data):
@@ -159,7 +159,7 @@ def upload():
     file.save(path)
     try:
         process = subprocess.Popen(
-            ["./downloads/analyzer", path],
+            ["/home/ctf-user/server/downloads/analyzer", path],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE
         )
