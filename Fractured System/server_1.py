@@ -216,7 +216,7 @@ def vuln_pass(s):
     result = ''
     for i in range(0, len(s), 4):
         block = s[i:i+4]
-        rotation = 50
+        rotation = random.randint(10,20)
         hashed = hopper_hash(block,rotation)
         result += hashed
     return result
