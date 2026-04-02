@@ -1,0 +1,11 @@
+Ceriticate File:
+
+openssl x509 -in certificate.pem -text -noout
+
+Network Analysis PCAP file:
+
+Find for http packet that returns 200 but ends in 404 not found page
+
+Image File:
+
+See the tail of the  image
