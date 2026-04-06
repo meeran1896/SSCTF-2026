@@ -1,0 +1,1 @@
+gcc -O2 -fno-inline -fno-strict-aliasing -s -o secret_dir secret_dir.c
