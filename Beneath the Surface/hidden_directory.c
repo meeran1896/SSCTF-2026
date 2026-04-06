@@ -1,7 +1,3 @@
-/*
- * CTF Challenge Binary – Wireshark Friendly + Obfuscated
- */
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,146 +10,193 @@
 #define LISTEN_PORT 4444
 
 // ----------------------------
-// 🔑 Obfuscated key function
-static uint8_t k3y_x() {
-    uint8_t k = (0xB5 ^ 0xFF) + 0x10;
-    return k; // evaluates to 0x5A
+// 🔑 Key check
+int check_key() {
+    char key[64];
+    printf("Enter key: ");
+    scanf("%63s", key);
+    return strcmp(key, "SSCTF") == 0;
 }
 
 // ----------------------------
-// 🔒 Hidden path reconstruction
-static void s3cr3t_path(char *decoded) {
+// 🔒 Nightmare obfuscated part1 (was ROT13+XOR)
+void reconstruct_part1(char *out) {
+    // bytes split across stack variables
+    uint64_t partA = 0x363123276d; // 'e','s','t','a','_'
+    uint16_t partB = 0x3027;
+    uint8_t partC = 0x1d;          // '_'
+    unsigned char *ptr = (unsigned char*)&partA;
+    for(int i=0;i<7;i++) out[i] = ptr[i] ^ 0x42;
+    ptr = (unsigned char*)&partB;
+    for(int i=0;i<2;i++) out[5+i] = ptr[i] ^ 0x42;
+    out[7] = partC ^ 0x42;
+    out[8] = '\0';
+}
 
-    uint32_t enc[] = {
-        0x293b3f75,
-        0x05283f2e,
-        0x34342f38,
-        0x3f290523,
-        0x2e3f2839,
-        0x282f3805,
-        0x2d352828
-    };
+// ----------------------------
+// 🔒 Nightmare obfuscated part2 (was Base64 "bunny_")
+void reconstruct_part2(char *out) {
+    // hex encoded bytes scattered
+    unsigned long long h1 = 0x5a4d4d5641; // 'b','u','n','n','y'
+    uint8_t h2 = 0x7c;                     // '_'
+    unsigned char *p = (unsigned char*)&h1;
+    for(int i=0;i<5;i++) out[i] = p[i] ^ 0x23; // XOR mask
+    out[5] = h2 ^ 0x23;
+    out[6] = '\0';
+}
+// ----------------------------
+// 🔒 Real part3 (hex to string)
+void reconstruct_part3(char *out) {
+    const char data[] = "7365637265745f627572726f77"; // "secret_burrow"
+    for(int i=0;i<strlen(data)/2;i++) sscanf(data + 2*i, "%2hhx", &out[i]);
+    out[strlen(data)/2] = '\0';
+}
 
-    int pos = 0;
-    uint8_t key = k3y_x();
-
-    for (int i = 0; i < sizeof(enc)/4; i++) {
-        uint32_t val = enc[i];
-        for (int j = 0; j < 4; j++) {
-            uint8_t byte = (val >> (j * 8)) & 0xFF;
-            decoded[pos++] = byte ^ key;
-        }
+// 🔒 Decoy 1 (XOR obfuscated)
+void decoy1(char *out) {
+    uint64_t d = 0x6d6f63786566; // "fexcom" (fake reversed-ish)
+    uint8_t tail = 0x78;         // 'x'
+    
+    unsigned char *p = (unsigned char*)&d;
+    for(int i = 0; i < 6; i++) {
+        out[i] = p[i] ^ 0x55;   // XOR mask
     }
-    decoded[pos] = '\0';
+    out[6] = tail ^ 0x55;
+    out[7] = '\0';
 }
 
 // ----------------------------
-// 🌐 Fetch flag (HTTP request)
-static void f3tch_r3sult(int client_sock) {
-    int sock;
+// 🔒 Decoy 2 (HEX decode like real logic)
+void decoy2(char *out) {
+    // hex for "not_real_path"
+    const char data[] = "6e6f745f7265616c5f70617468";
+    
+    for (int i = 0; i < strlen(data)/2; i++) {
+        sscanf(data + 2*i, "%2hhx", &out[i]);
+    }
+    out[strlen(data)/2] = '\0';
+}
+// ----------------------------
+// 🔒 Decoy 3 (Mixed XOR + HEX)
+void decoy3(char *out) {
+    // hex but still XOR’d
+    const char data[] = "3b3a2f2f3c3d"; // random-looking
+    
+    for (int i = 0; i < strlen(data)/2; i++) {
+        unsigned char tmp;
+        sscanf(data + 2*i, "%2hhx", &tmp);
+        out[i] = tmp ^ 0x21;   // second layer
+    }
+    out[strlen(data)/2] = '\0';
+}
+// ----------------------------
+// 🌐 Build full path with shuffling
+void build_full_path(char *out) {
+    char parts[6][128];
+    reconstruct_part1(parts[0]);
+    reconstruct_part2(parts[1]);
+    reconstruct_part3(parts[2]);
+    decoy1(parts[3]);
+    decoy2(parts[4]);
+    decoy3(parts[5]);
+
+    strcpy(out,"");
+    strcat(out,parts[3]);
+    strcat(out,parts[0]);
+    strcat(out,parts[5]);
+    strcat(out,parts[2]);
+    strcat(out,parts[1]);
+    strcat(out,parts[4]);
+}
+
+// ----------------------------
+// 🌐 HTTP request
+void send_request(int client_sock) {
+    int sock = socket(AF_INET, SOCK_STREAM,0);
+    if(sock<0) return;
+
     struct sockaddr_in server;
-    char request[512];
-    char response[4096];
-    int bytes;
-
-    sock = socket(AF_INET, SOCK_STREAM, 0);
-    if (sock < 0) return;
-
     server.sin_family = AF_INET;
     server.sin_port = htons(HTTP_PORT);
-    inet_pton(AF_INET, TARGET, &server.sin_addr);
+    inet_pton(AF_INET,TARGET,&server.sin_addr);
 
-    if (connect(sock, (struct sockaddr *)&server, sizeof(server)) < 0) {
+    if(connect(sock,(struct sockaddr*)&server,sizeof(server))<0){
         close(sock);
         return;
     }
 
-    char path[64];
-    s3cr3t_path(path);
+    char p1[64], p2[64], p3[128];
+    reconstruct_part1(p1);
+    reconstruct_part2(p2);
+    reconstruct_part3(p3);
 
-    // Explicit hint in cleartext to show it's hitting port 80
-    send(client_sock, "[*] Connecting to 127.0.0.1:80...\n", 35, 0);
+    char real_path[256];
+    snprintf(real_path,sizeof(real_path),"%s%s%s",p1,p2,p3);
 
-    // Build HTTP GET request in one shot
-    char url[128];
-    snprintf(url, sizeof(url), "http://%s:%d%s", TARGET, HTTP_PORT, path);
-    // Optional: send URL to listener for hint
-    char hint[128];
-    snprintf(hint, sizeof(hint), "[*] Triggering HTTP request to %s\n", url);
-    send(client_sock, hint, strlen(hint), 0);
-    // Build actual HTTP GET request (must still use URI for HTTP)
-    snprintf(request, sizeof(request),"GET %s HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",path
-    );
+    send(client_sock,"[*] Connecting to 127.0.0.1:80...\n",35,0);
 
-    send(sock, request, strlen(request), 0);
+    char url[256], hint[256], request[512];
+    snprintf(url,sizeof(url),"http://%s:%d%s",TARGET,HTTP_PORT,real_path);
+    snprintf(hint,sizeof(hint),"[*] Triggering HTTP request to %s\n",url);
+    send(client_sock,hint,strlen(hint),0);
 
-    send(client_sock, "[+] HTTP request sent, awaiting response...\n", 45, 0);
+    snprintf(request,sizeof(request),
+        "GET %s HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        real_path);
+    send(sock,request,strlen(request),0);
+    send(client_sock,"[+] HTTP request sent, awaiting response...\n",45,0);
 
-    while ((bytes = recv(sock, response, sizeof(response)-1, 0)) > 0) {
-        response[bytes] = '\0';
-        send(client_sock, response, bytes, 0);
+    unsigned char buf[4096];
+    int bytes;
+    while((bytes=recv(sock,buf,sizeof(buf)-1,0))>0){
+        buf[bytes]=0;
+        send(client_sock,buf,bytes,0);
     }
 
     close(sock);
-    memset(path, 0, sizeof(path));
 }
 
 // ----------------------------
-// 📡 TCP Listener
-static int l1st3n_r() {
-    int server_fd, client_sock;
+// TCP listener
+int start_listener() {
+    int server_fd = socket(AF_INET, SOCK_STREAM,0);
+    if(server_fd<0) return -1;
+
     struct sockaddr_in addr;
-    socklen_t addrlen = sizeof(addr);
-
-    server_fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (server_fd < 0) return -1;
-
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = INADDR_ANY;
     addr.sin_port = htons(LISTEN_PORT);
+    addr.sin_addr.s_addr = INADDR_ANY;
 
-    if (bind(server_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+    if(bind(server_fd,(struct sockaddr*)&addr,sizeof(addr))<0){
         perror("Bind failed");
         return -1;
     }
 
-    listen(server_fd, 1);
-    printf("[*] Listening on port %d...\n", LISTEN_PORT);
+    listen(server_fd,1);
+    printf("[*] Listening on port %d...\n",LISTEN_PORT);
 
-    client_sock = accept(server_fd, (struct sockaddr *)&addr, &addrlen);
-    if (client_sock < 0) return -1;
+    socklen_t addrlen = sizeof(addr);
+    int client_sock = accept(server_fd,(struct sockaddr*)&addr,&addrlen);
+    if(client_sock<0) return -1;
 
     printf("[+] Client connected.\n");
     return client_sock;
 }
 
 // ----------------------------
-// 🚪 Main
+// Main
 int main() {
-    char key[64];
-    char input[128];
+    if(!check_key()){ printf("Invalid key.\n"); return 0; }
 
-    printf("Enter key: ");
-    scanf("%63s", key);
+    printf("[+] Access granted!\n");
 
-    if (strcmp(key, "SSCTF") != 0) {  // <-- updated key
-        printf("Invalid key.\n");
-        return 0;
-    }
+    int client_sock = start_listener();
+    if(client_sock<0){ printf("Listener failed.\n"); return 0; }
 
-    printf("\n[+] Access granted!\n");
+    printf("[*] Press enter to trigger HTTP request...\n");
+    getchar();getchar();
 
-    int client_sock = l1st3n_r();
-    if (client_sock < 0) {
-        printf("Listener failed.\n");
-        return 0;
-    }
-
-    printf("[*] Press enter to trigger action...\n");
-    getchar(); // consume newline
-    fgets(input, sizeof(input), stdin);
-
-    f3tch_r3sult(client_sock);
+    send_request(client_sock);
 
     close(client_sock);
     return 0;
