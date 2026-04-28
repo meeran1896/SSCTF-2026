@@ -1,0 +1,7 @@
+{% for user in users %}
+<h1 style="text-align:center;">{{ user.username|safe }}</h1>
+<h2 style="text-align:center;">{{ user.password|safe }}</h2>
+{% endfor %}
+<hr>
+<p>Took {{g.request_time()}} to load</p>
+<a href="../home">Click to Home</a>
